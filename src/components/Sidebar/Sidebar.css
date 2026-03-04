@@ -290,6 +290,13 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.sidebar__footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .sidebar__footer-text {
   font-size: 0.72rem;
   color: var(--text-muted);
@@ -297,4 +304,24 @@
 
 .sidebar__footer-text a {
   color: var(--accent);
+}
+
+.sidebar__footer-gh {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-decoration: none;
+  transition: color var(--transition);
+}
+
+.sidebar__footer-gh:hover {
+  color: var(--accent);
+}
+
+.sidebar__footer-gh svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
 }

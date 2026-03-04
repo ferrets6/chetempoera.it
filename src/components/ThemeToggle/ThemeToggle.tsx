@@ -13,7 +13,7 @@ const labels: Record<Theme, string> = {
 };
 
 const icons: Record<Theme, string> = {
-  auto: '⊙',
+  auto: '◐',
   light: '☀',
   dark: '☾',
 };

@@ -181,17 +181,24 @@
     display: none;
   }
 
+  /* Prevent stats from wrapping to a new line */
+  .day-card__main {
+    flex-wrap: nowrap;
+  }
+
   .day-card__stats {
-    gap: 8px;
+    flex-shrink: 1;
+    min-width: 0;
+    gap: 6px;
   }
 }
 
-@media (max-width: 400px) {
+@media (max-width: 500px) {
   .day-card {
     padding: 10px 12px;
   }
 
   .day-card__chip:last-child {
-    display: none; /* hide sunshine on very small screens */
+    display: none; /* hide sunshine on small screens */
   }
 }

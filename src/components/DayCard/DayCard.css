@@ -1,0 +1,197 @@
+.day-card {
+  background: var(--bg-card);
+  border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 12px 16px;
+  box-shadow: var(--shadow-sm);
+  transition: box-shadow var(--transition), border-color var(--transition);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.day-card:hover {
+  box-shadow: var(--shadow-md);
+  border-color: var(--border-color);
+}
+
+/* ============================================
+   Main row: icon | date | condition | stats
+   ============================================ */
+.day-card__main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.day-card__icon {
+  flex-shrink: 0;
+}
+
+.day-card__date {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 72px;
+}
+
+.day-card__dayname {
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+  text-transform: capitalize;
+  line-height: 1.2;
+}
+
+.day-card__daynum {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.day-card__condition {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  flex: 1;
+  min-width: 100px;
+}
+
+/* Stats cluster */
+.day-card__stats {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.day-card__temp {
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.day-card__temp strong {
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.day-card__temp-min {
+  color: var(--text-secondary);
+}
+
+.day-card__temp-mean {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
+
+.day-card__chip {
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.day-card__dir {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+/* ============================================
+   Forecast comparison row
+   ============================================ */
+.day-card__comparison {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  border-top: 1px dashed var(--border-subtle);
+  padding-top: 7px;
+}
+
+.day-card__comparison-label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.day-card__prev-val {
+  color: var(--text-muted);
+  text-decoration: line-through;
+  text-decoration-color: var(--text-muted);
+  text-decoration-thickness: 1px;
+}
+
+.day-card__arrow {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.day-card__real-val {
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.day-card__comparison-sep {
+  color: var(--border-color);
+  margin: 0 3px;
+}
+
+.day-card__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.day-card__badge--good {
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.day-card__badge--ok {
+  background: var(--warning-bg);
+  color: var(--warning);
+}
+
+.day-card__badge--bad {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+/* ============================================
+   Mobile adjustments
+   ============================================ */
+@media (max-width: 600px) {
+  .day-card__condition {
+    display: none; /* shown via icon, save space */
+  }
+
+  .day-card__temp-mean {
+    display: none;
+  }
+
+  .day-card__stats {
+    gap: 8px;
+  }
+}
+
+@media (max-width: 400px) {
+  .day-card {
+    padding: 10px 12px;
+  }
+
+  .day-card__chip:last-child {
+    display: none; /* hide sunshine on very small screens */
+  }
+}

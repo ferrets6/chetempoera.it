@@ -1,3 +1,8 @@
+![React](https://img.shields.io/badge/React-18-blue?logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-blue?logo=typescript)
+![Vite](https://img.shields.io/badge/Vite-6-purple?logo=vite)
+![Netlify](https://img.shields.io/badge/Deploy-Netlify-00AD99?logo=netlify)
+
 # Che Tempo Era? ☁️
 
 Sito meteo storico che mostra il meteo reale degli ultimi 7, 14 o 30 giorni per qualsiasi comune italiano, confrontando le previsioni originali con i dati reali.

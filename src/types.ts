@@ -37,3 +37,18 @@ export interface WeatherData {
 }
 
 export type Theme = 'auto' | 'light' | 'dark';
+
+export interface HourlyWeather {
+  time: string[];                   // 24 ISO datetime strings (every hour)
+  temperature2m: number[];
+  precipitation: number[];
+  precipitationProbability: number[];
+  windSpeed10m: number[];
+  windDirection10m: number[];
+  weatherCode: number[];            // WMO weather code per hour (for precipitation type)
+}
+
+export interface HourlyData {
+  actual: HourlyWeather;
+  forecast: HourlyWeather | null;   // null if date < 2021 or API failed
+}

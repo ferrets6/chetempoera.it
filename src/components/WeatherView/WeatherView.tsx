@@ -33,10 +33,14 @@ export default function WeatherView({
     <section className="w-full max-w-2xl mx-auto px-4 pb-12">
 
       {/* ── Location header ── */}
-      <div className="flex items-start justify-between gap-3 mb-6 pt-2">
-        <div>
+      <div
+        data-section="location-header"
+        className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3 mb-6 pt-2"
+      >
+        {/* City + date info */}
+        <div className="min-w-0">
           <h2
-            className="text-2xl font-bold leading-tight"
+            className="text-2xl font-bold leading-tight truncate"
             style={{ color: 'var(--text-primary)' }}
           >
             {location.name}
@@ -55,8 +59,8 @@ export default function WeatherView({
           )}
         </div>
 
-        {/* Action buttons */}
-        <div className="flex items-center gap-2 shrink-0 mt-1">
+        {/* Action buttons — wrap on mobile */}
+        <div className="flex items-center gap-2 shrink-0 flex-wrap">
           <button
             onClick={onToggleFavorite}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium transition-all duration-150"
@@ -78,7 +82,7 @@ export default function WeatherView({
               className="px-3 py-1.5 rounded-xl text-xs font-medium"
               style={{ background: 'var(--success-bg)', color: 'var(--success)' }}
             >
-              Predefinita
+              ✓ Predefinita
             </span>
           ) : (
             <button

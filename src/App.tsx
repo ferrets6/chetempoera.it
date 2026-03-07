@@ -88,11 +88,12 @@ export default function App() {
 
   return (
     <div
-      className="min-h-dvh flex flex-col"
+      className="h-dvh flex flex-col"
       style={{ background: 'var(--bg-primary)' }}
     >
       {/* ── Header ── */}
       <header
+        data-section="header"
         className="sticky top-0 z-30 w-full"
         style={{
           background: 'var(--bg-card)',
@@ -100,31 +101,61 @@ export default function App() {
           boxShadow: 'var(--shadow-sm)',
         }}
       >
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center gap-3">
-          {/* Logo */}
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="text-2xl" aria-hidden>⛅</span>
-            <div className="hidden sm:block">
-              <p className="text-sm font-bold leading-none" style={{ color: 'var(--text-primary)' }}>
-                Che tempo era?
-              </p>
-              <p className="text-xs leading-none mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                il meteo del passato
-              </p>
+        {/*
+          Mobile  (<sm): flex-col — row 1: logo + actions, row 2: search bar
+          Desktop (sm+): flex-row — logo | search (flex-1) | actions
+        */}
+        <div className="max-w-5xl mx-auto px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+
+          {/* Row 1 on mobile: logo + actions */}
+          <div className="flex items-center gap-2">
+            {/* Logo */}
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-2xl sm:text-3xl" aria-hidden>⛅</span>
+              <div>
+                <p className="text-base sm:text-xl font-bold leading-none" style={{ color: 'var(--text-primary)' }}>
+                  Che tempo era?
+                </p>
+                <p className="text-xs leading-none mt-0.5 hidden sm:block" style={{ color: 'var(--text-muted)' }}>
+                  il meteo del passato
+                </p>
+              </div>
+            </div>
+
+            {/* Actions — always in this row on mobile, pushed right via ml-auto */}
+            <div className="ml-auto flex items-center gap-2 sm:hidden">
+              <ThemeToggle theme={theme} onToggle={cycleTheme} />
+              <button
+                onClick={() => setSidebarOpen(o => !o)}
+                className="lg:hidden flex items-center justify-center w-9 h-9 rounded-xl transition-all duration-150"
+                style={{
+                  background: sidebarOpen ? 'var(--accent-light)' : 'var(--bg-secondary)',
+                  color: sidebarOpen ? 'var(--accent)' : 'var(--text-secondary)',
+                  border: sidebarOpen ? '1px solid var(--accent)' : '1px solid transparent',
+                }}
+                aria-label="Gestisci località"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <line x1="3" y1="6" x2="21" y2="6"/>
+                  <line x1="3" y1="12" x2="21" y2="12"/>
+                  <line x1="3" y1="18" x2="21" y2="18"/>
+                </svg>
+              </button>
             </div>
           </div>
 
-          {/* Search bar */}
+          {/* Search bar — full width on mobile, flex-1 on desktop */}
           <div className="flex-1 min-w-0">
             <SmartSearchBar
               onSearch={handleSearch}
               currentLocation={currentLocation}
               loading={loading}
+              activeSearch={weatherState ? { startDate: weatherState.startDate, endDate: weatherState.endDate, days: weatherState.days } : undefined}
             />
           </div>
 
-          {/* Actions */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Actions — desktop only (hidden on mobile, already shown above) */}
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
             <ThemeToggle theme={theme} onToggle={cycleTheme} />
             <button
               onClick={() => setSidebarOpen(o => !o)}
@@ -135,7 +166,6 @@ export default function App() {
                 border: sidebarOpen ? '1px solid var(--accent)' : '1px solid transparent',
               }}
               aria-label="Gestisci località"
-              title="Gestisci località"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <line x1="3" y1="6" x2="21" y2="6"/>
@@ -144,6 +174,7 @@ export default function App() {
               </svg>
             </button>
           </div>
+
         </div>
       </header>
 

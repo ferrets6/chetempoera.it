@@ -70,6 +70,7 @@ export default function WeatherCard({ actual, forecast, onNeedHourly, getCachedH
 
   return (
     <article
+      data-section="weather-card"
       className="rounded-2xl overflow-hidden"
       style={{
         background: 'var(--bg-card)',
@@ -149,7 +150,7 @@ export default function WeatherCard({ actual, forecast, onNeedHourly, getCachedH
         spaceBetween={0}
         slidesPerView={1}
         className="w-full"
-        style={{ minHeight: '260px' }}
+        style={{ height: '219px' }}
       >
         {/* Slide 0: Summary */}
         <SwiperSlide>

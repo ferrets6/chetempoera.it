@@ -148,7 +148,7 @@ export default function Sidebar({
           // Mobile open/closed
           open ? 'translate-x-0' : 'translate-x-full',
           // Desktop: static in layout flow, always visible
-          'lg:static lg:translate-x-0 lg:h-auto lg:z-auto lg:shadow-none',
+          'lg:static lg:translate-x-0 lg:h-full lg:z-auto lg:shadow-none',
         ].join(' ')}
         style={{
           width: 'var(--sidebar-w)',

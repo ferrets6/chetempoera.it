@@ -69,11 +69,39 @@ interface DateMatch {
 }
 
 function tryParseItalianDate(lower: string): DateMatch | null {
+  // Pattern 0a: "dal dd al dd mese yyyy" — e.g. "dal 10 al 20 agosto 2025"
+  const p0a = /\bdal\s+(\d{1,2})\s+al\s+(\d{1,2})\s+([\wàèéìòùü]+)\s+(\d{4})\b/.exec(lower);
+  if (p0a) {
+    const monthNum = IT_MONTHS[p0a[3]];
+    if (monthNum) {
+      const y = parseInt(p0a[4]);
+      const start = new Date(y, monthNum - 1, parseInt(p0a[1]), 12, 0, 0);
+      const end   = new Date(y, monthNum - 1, parseInt(p0a[2]), 12, 0, 0);
+      if (!isNaN(start.getTime()) && start.getMonth() === monthNum - 1) {
+        return { startDate: start, endDate: end, monthOnly: false, tokenStart: p0a.index, tokenEnd: p0a.index + p0a[0].length };
+      }
+    }
+  }
+
+  // Pattern 0b: "dal dd mese al dd mese yyyy" — cross-month, e.g. "dal 20 luglio al 5 agosto 2025"
+  const p0b = /\bdal\s+(\d{1,2})\s+([\wàèéìòùü]+)\s+al\s+(\d{1,2})\s+([\wàèéìòùü]+)\s+(\d{4})\b/.exec(lower);
+  if (p0b) {
+    const m1 = IT_MONTHS[p0b[2]], m2 = IT_MONTHS[p0b[4]];
+    if (m1 && m2) {
+      const y = parseInt(p0b[5]);
+      const start = new Date(y, m1 - 1, parseInt(p0b[1]), 12, 0, 0);
+      const end   = new Date(y, m2 - 1, parseInt(p0b[3]), 12, 0, 0);
+      if (!isNaN(start.getTime())) {
+        return { startDate: start, endDate: end, monthOnly: false, tokenStart: p0b.index, tokenEnd: p0b.index + p0b[0].length };
+      }
+    }
+  }
+
   // Pattern 1: dd/mm/yyyy or dd-mm-yyyy
   const p1 = /\b(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})\b/.exec(lower);
   if (p1) {
     const d = parseInt(p1[1]), mo = parseInt(p1[2]), y = parseInt(p1[3]);
-    const date = new Date(y, mo - 1, d);
+    const date = new Date(y, mo - 1, d, 12, 0, 0); // noon to avoid UTC offset shifting day
     if (!isNaN(date.getTime()) && date.getMonth() === mo - 1) {
       return { startDate: date, endDate: date, monthOnly: false, tokenStart: p1.index, tokenEnd: p1.index + p1[0].length };
     }
@@ -85,7 +113,7 @@ function tryParseItalianDate(lower: string): DateMatch | null {
   while ((p2 = p2re.exec(lower)) !== null) {
     const monthNum = IT_MONTHS[p2[2]];
     if (!monthNum) continue;
-    const date = new Date(parseInt(p2[3]), monthNum - 1, parseInt(p2[1]));
+    const date = new Date(parseInt(p2[3]), monthNum - 1, parseInt(p2[1]), 12, 0, 0);
     if (!isNaN(date.getTime()) && date.getMonth() === monthNum - 1) {
       return { startDate: date, endDate: date, monthOnly: false, tokenStart: p2.index, tokenEnd: p2.index + p2[0].length };
     }
@@ -98,8 +126,8 @@ function tryParseItalianDate(lower: string): DateMatch | null {
     const monthNum = IT_MONTHS[p3[1]];
     if (!monthNum) continue;
     const y = parseInt(p3[2]);
-    const start = new Date(y, monthNum - 1, 1);
-    const end = new Date(y, monthNum, 0);
+    const start = new Date(y, monthNum - 1, 1, 12, 0, 0);
+    const end = new Date(y, monthNum, 0, 12, 0, 0);
     if (!isNaN(start.getTime())) {
       return { startDate: start, endDate: end, monthOnly: true, tokenStart: p3.index, tokenEnd: p3.index + p3[0].length };
     }
@@ -112,7 +140,7 @@ function tryParseItalianDate(lower: string): DateMatch | null {
     const monthNum = IT_MONTHS[p4[2]];
     if (!monthNum) continue;
     const year = new Date().getFullYear();
-    const date = new Date(year, monthNum - 1, parseInt(p4[1]));
+    const date = new Date(year, monthNum - 1, parseInt(p4[1]), 12, 0, 0);
     if (!isNaN(date.getTime()) && date.getMonth() === monthNum - 1) {
       return { startDate: date, endDate: date, monthOnly: false, tokenStart: p4.index, tokenEnd: p4.index + p4[0].length };
     }

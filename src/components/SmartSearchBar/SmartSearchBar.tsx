@@ -14,14 +14,17 @@ interface Props {
   onSearch: (params: SearchParams) => void;
   currentLocation?: SavedLocation | null;
   loading?: boolean;
+  /** Current active search state (from App), used to pre-populate the advanced modal */
+  activeSearch?: { startDate: Date; endDate: Date; days: number };
 }
 
 const PERIOD_OPTIONS = [
-  { label: '1g', days: 1 },
-  { label: '7g', days: 7 },
+  { label: '1g',  days: 1  },
+  { label: '7g',  days: 7  },
   { label: '14g', days: 14 },
   { label: '30g', days: 30 },
 ];
+const STANDARD_PERIODS = new Set(PERIOD_OPTIONS.map(o => o.days));
 
 function toSaved(r: GeocodingResult): SavedLocation {
   return {
@@ -42,21 +45,33 @@ interface ParseHint {
   dateLabel?: string;
   cityName?: string;
   resolvedCity?: GeocodingResult;
+  parsedStart?: Date;
+  parsedEnd?: Date;
+  monthOnly?: boolean;
   error?: string;
 }
 
-export default function SmartSearchBar({ onSearch, currentLocation, loading = false }: Props) {
+interface SnackbarData {
+  message: string;
+  action?: { label: string; onAction: () => void };
+}
+
+export default function SmartSearchBar({ onSearch, currentLocation, loading = false, activeSearch }: Props) {
   const [query, setQuery] = useState('');
-  const [selectedPeriod, setSelectedPeriod] = useState(7);
+  const [isFocused, setIsFocused] = useState(false);
+  // null = custom NLP date, no period highlighted
+  const [selectedPeriod, setSelectedPeriod] = useState<number | null>(7);
   // City autocomplete
   const [cityResults, setCityResults] = useState<GeocodingResult[]>([]);
   const [cityDropdown, setCityDropdown] = useState(false);
   const [highlighted, setHighlighted] = useState(-1);
   const [searching, setSearching] = useState(false);
-  // Inline hint
+  // Inline hint (NLP preview)
   const [hint, setHint] = useState<ParseHint | null>(null);
-  // Advanced panel
-  const [showAdvanced, setShowAdvanced] = useState(false);
+  // Snackbar
+  const [snackbar, setSnackbar] = useState<SnackbarData | null>(null);
+  // Advanced modal
+  const [modalOpen, setModalOpen] = useState(false);
   const [advCity, setAdvCity] = useState<SavedLocation | null>(null);
   const [advCityQuery, setAdvCityQuery] = useState('');
   const [advCityResults, setAdvCityResults] = useState<GeocodingResult[]>([]);
@@ -70,9 +85,65 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const hintRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const advRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const snackbarTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   const yesterday = toInput(getYesterday());
   const minDate = '1990-01-01';
+
+  // Sync selectedPeriod when activeSearch changes (e.g. sidebar location change)
+  useEffect(() => {
+    if (!activeSearch) return;
+    if (STANDARD_PERIODS.has(activeSearch.days)) {
+      setSelectedPeriod(activeSearch.days);
+    }
+    // don't reset to null here — period stays highlighted unless NLP run
+  }, [activeSearch]);
+
+  // ── Open advanced modal, pre-populated ───────────────────────────────────
+  const openAdvancedModal = useCallback((prefill?: { cityQuery?: string; start?: string; end?: string }) => {
+    // Dates: from prefill → activeSearch → defaults
+    const end = prefill?.end
+      ?? (activeSearch ? toInput(activeSearch.endDate) : toInput(getYesterday()));
+    const start = prefill?.start
+      ?? (activeSearch ? toInput(activeSearch.startDate) : toInput(getDefaultStart(selectedPeriod ?? 7, getYesterday())));
+
+    setAdvStart(start);
+    setAdvEnd(end);
+    setAdvError(null);
+
+    if (prefill?.cityQuery) {
+      setAdvCityQuery(prefill.cityQuery);
+      setAdvCity(null);
+      clearTimeout(advRef.current);
+      advRef.current = setTimeout(async () => {
+        try {
+          const res = await searchLocations(prefill.cityQuery!);
+          setAdvCityResults(res);
+          if (res.length > 0) setAdvCityDropdown(true);
+        } catch { /* ignore */ }
+      }, 100);
+    } else if (currentLocation) {
+      setAdvCity(currentLocation);
+      setAdvCityQuery(currentLocation.name);
+      setAdvCityResults([]);
+      setAdvCityDropdown(false);
+    }
+
+    setModalOpen(true);
+  }, [activeSearch, currentLocation, selectedPeriod]);
+
+  // ── Snackbar ─────────────────────────────────────────────────────────────
+  const showSnackbar = useCallback((message: string, prefill?: { cityQuery?: string; start?: string; end?: string }) => {
+    clearTimeout(snackbarTimerRef.current);
+    setSnackbar({
+      message,
+      action: {
+        label: 'RETTIFICA',
+        onAction: () => { setSnackbar(null); openAdvancedModal(prefill); },
+      },
+    });
+    snackbarTimerRef.current = setTimeout(() => setSnackbar(null), 6000);
+  }, [openAdvancedModal]);
 
   // ── Compute inline hint (NLP queries only) ────────────────────────────────
   const computeHint = useCallback(async (q: string) => {
@@ -85,20 +156,23 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
     const dateLabel = formatDateHint(parsed.startDate, parsed.monthOnly);
 
     if (!parsed.cityQuery) {
-      if (currentLocation) setHint({ type: 'date-only-with-city', dateLabel, cityName: currentLocation.name });
-      else setHint({ type: 'date-only-no-city', dateLabel });
+      if (currentLocation) {
+        setHint({ type: 'date-only-with-city', dateLabel, cityName: currentLocation.name, parsedStart: parsed.startDate, parsedEnd: parsed.endDate ?? parsed.startDate, monthOnly: parsed.monthOnly });
+      } else {
+        setHint({ type: 'date-only-no-city', dateLabel, parsedStart: parsed.startDate, parsedEnd: parsed.endDate ?? parsed.startDate });
+      }
       return;
     }
 
     try {
       const results = await searchLocations(parsed.cityQuery);
       if (results.length > 0) {
-        setHint({ type: 'ok', dateLabel, cityName: results[0].name, resolvedCity: results[0] });
+        setHint({ type: 'ok', dateLabel, cityName: results[0].name, resolvedCity: results[0], parsedStart: parsed.startDate, parsedEnd: parsed.endDate ?? parsed.startDate, monthOnly: parsed.monthOnly });
       } else {
-        setHint({ type: 'city-not-found', dateLabel, cityName: parsed.cityQuery });
+        setHint({ type: 'city-not-found', dateLabel, cityName: parsed.cityQuery, parsedStart: parsed.startDate, parsedEnd: parsed.endDate ?? parsed.startDate });
       }
     } catch {
-      setHint({ type: 'ok', dateLabel, cityName: parsed.cityQuery });
+      setHint({ type: 'ok', dateLabel, cityName: parsed.cityQuery, parsedStart: parsed.startDate, parsedEnd: parsed.endDate ?? parsed.startDate });
     }
   }, [currentLocation]);
 
@@ -127,8 +201,8 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
 
   // ── Select from city autocomplete ─────────────────────────────────────────
   function handleCitySelect(r: GeocodingResult) {
-    const end = getYesterday(), start = getDefaultStart(selectedPeriod, end);
-    onSearch({ location: toSaved(r), startDate: start, endDate: end, days: selectedPeriod });
+    const end = getYesterday(), start = getDefaultStart(selectedPeriod ?? 7, end);
+    onSearch({ location: toSaved(r), startDate: start, endDate: end, days: selectedPeriod ?? 7 });
     setQuery(''); setCityDropdown(false); setCityResults([]); setHint(null);
   }
 
@@ -136,7 +210,6 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
   function handlePeriodChange(days: number) {
     setSelectedPeriod(days);
     const end = getYesterday(), start = getDefaultStart(days, end);
-    setAdvEnd(toInput(end)); setAdvStart(toInput(start));
     if (currentLocation) onSearch({ location: currentLocation, startDate: start, endDate: end, days });
   }
 
@@ -152,49 +225,60 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
       try {
         const res = await searchLocations(query);
         if (res.length > 0) handleCitySelect(res[0]);
-        else { setAdvCityQuery(query); setShowAdvanced(true); }
-      } catch { setShowAdvanced(true); } finally { setSearching(false); }
+        else showSnackbar(`"${query}" non trovata.`, { cityQuery: query });
+      } catch { showSnackbar('Errore di rete. Prova con la ricerca avanzata.'); }
+      finally { setSearching(false); }
       return;
     }
 
     const parsed = parseNaturalInput(query);
 
     if (parsed.error) { setHint({ type: 'error', error: parsed.error }); return; }
-    if (!parsed.startDate) { setShowAdvanced(true); return; }
+    if (!parsed.startDate) {
+      showSnackbar('Non ho riconosciuto la data. Inseriscila manualmente.');
+      return;
+    }
 
     let location: SavedLocation | null = null;
 
     if (!parsed.cityQuery) {
       location = currentLocation ?? null;
       if (!location) {
-        setHint({ type: 'date-only-no-city', dateLabel: formatDateHint(parsed.startDate, parsed.monthOnly) });
-        setShowAdvanced(true);
-        setAdvStart(toInput(parsed.startDate));
-        setAdvEnd(toInput(parsed.endDate ?? parsed.startDate));
+        const dateLabel = formatDateHint(parsed.startDate, parsed.monthOnly);
+        setHint({ type: 'date-only-no-city', dateLabel, parsedStart: parsed.startDate, parsedEnd: parsed.endDate ?? parsed.startDate });
+        showSnackbar('Aggiungi la città per completare la ricerca.', {
+          start: toInput(parsed.startDate),
+          end: toInput(parsed.endDate ?? parsed.startDate),
+        });
         return;
       }
     } else {
       setSearching(true);
       try {
         const res = await searchLocations(parsed.cityQuery);
-        if (res.length > 0) location = toSaved(res[0]);
-        else {
-          setAdvCityQuery(parsed.cityQuery);
-          setAdvStart(toInput(parsed.startDate));
-          setAdvEnd(toInput(parsed.endDate ?? parsed.startDate));
-          setShowAdvanced(true);
-          setHint({ type: 'city-not-found', cityName: parsed.cityQuery, dateLabel: formatDateHint(parsed.startDate, parsed.monthOnly) });
+        if (res.length > 0) {
+          location = toSaved(res[0]);
+        } else {
+          showSnackbar(`Città "${parsed.cityQuery}" non trovata.`, {
+            cityQuery: parsed.cityQuery,
+            start: toInput(parsed.startDate),
+            end: toInput(parsed.endDate ?? parsed.startDate),
+          });
           return;
         }
-      } catch { setShowAdvanced(true); return; } finally { setSearching(false); }
+      } catch {
+        showSnackbar('Errore di rete. Prova con la ricerca avanzata.');
+        return;
+      } finally { setSearching(false); }
     }
 
     if (!location) return;
     const days = parsed.monthOnly
       ? Math.min(31, Math.round((parsed.endDate!.getTime() - parsed.startDate.getTime()) / 86400000) + 1)
-      : selectedPeriod;
+      : Math.round((( parsed.endDate ?? parsed.startDate).getTime() - parsed.startDate.getTime()) / 86400000) + 1;
 
     onSearch({ location, startDate: parsed.startDate, endDate: parsed.endDate ?? parsed.startDate, days });
+    setSelectedPeriod(null); // NLP search → deselect period
     setQuery(''); setHint(null);
   }
 
@@ -218,21 +302,23 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
     e.preventDefault(); setAdvError(null);
     if (!advCity) { setAdvError("Seleziona una città dall'elenco"); return; }
     const start = new Date(advStart + 'T12:00:00');
-    const end = new Date(advEnd + 'T12:00:00');
+    const end   = new Date(advEnd   + 'T12:00:00');
     if (isNaN(start.getTime()) || isNaN(end.getTime())) { setAdvError('Date non valide'); return; }
     if (start < new Date('1990-01-01')) { setAdvError('La data minima è il 1° gennaio 1990.'); return; }
     const days = Math.min(31, Math.max(1, Math.round((end.getTime() - start.getTime()) / 86400000) + 1));
     onSearch({ location: advCity, startDate: start, endDate: end, days });
-    setShowAdvanced(false); setQuery(''); setHint(null); setAdvError(null);
+    setSelectedPeriod(STANDARD_PERIODS.has(days) ? days : null);
+    setModalOpen(false); setQuery(''); setHint(null); setAdvError(null);
   }
 
   // ── Keyboard nav ──────────────────────────────────────────────────────────
   function handleKeyDown(e: React.KeyboardEvent) {
-    if (!cityDropdown) return;
-    if (e.key === 'ArrowDown') { e.preventDefault(); setHighlighted(h => Math.min(h + 1, cityResults.length - 1)); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); setHighlighted(h => Math.max(h - 1, 0)); }
-    else if (e.key === 'Enter' && highlighted >= 0) { e.preventDefault(); handleCitySelect(cityResults[highlighted]); }
-    else if (e.key === 'Escape') { setCityDropdown(false); setShowAdvanced(false); }
+    if (cityDropdown) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setHighlighted(h => Math.min(h + 1, cityResults.length - 1)); return; }
+      if (e.key === 'ArrowUp')   { e.preventDefault(); setHighlighted(h => Math.max(h - 1, 0)); return; }
+      if (e.key === 'Enter' && highlighted >= 0) { e.preventDefault(); handleCitySelect(cityResults[highlighted]); return; }
+    }
+    if (e.key === 'Escape') { setCityDropdown(false); setModalOpen(false); }
   }
 
   useEffect(() => {
@@ -245,47 +331,86 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
     return () => document.removeEventListener('mousedown', fn);
   }, []);
 
+  const showCityChip = !isFocused && !query && !!currentLocation;
+
   // ─── Render ────────────────────────────────────────────────────────────────
   return (
-    <div ref={containerRef} className="w-full max-w-2xl mx-auto">
+    <div data-section="search-bar" ref={containerRef} className="w-full max-w-2xl mx-auto">
 
       {/* ── Main form ── */}
       <form onSubmit={handleSubmit} className="relative">
         <div
-          style={{ background: 'var(--bg-card)', border: '1.5px solid var(--border)', boxShadow: 'var(--shadow-md)' }}
-          className="flex items-center rounded-2xl transition-all duration-200 focus-within:border-[var(--accent)]"
+          className="flex items-center rounded-2xl transition-colors duration-200"
+          style={{
+            background: 'var(--bg-card)',
+            border: `1.5px solid ${isFocused ? 'var(--accent)' : 'var(--border)'}`,
+            boxShadow: 'var(--shadow-md)',
+          }}
         >
-          <span className="pl-3 pr-1.5 shrink-0" style={{ color: 'var(--text-muted)' }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-            </svg>
-          </span>
-          <input
-            ref={inputRef}
-            type="text"
-            value={query}
-            onChange={handleQueryChange}
-            onKeyDown={handleKeyDown}
-            onFocus={() => { if (cityResults.length > 0 && !containsDateKeywords(query)) setCityDropdown(true); }}
-            placeholder={currentLocation ? `${currentLocation.name} — o cerca "Roma ferragosto 2023"` : 'Città o "Roma 15 agosto 2023"…'}
-            className="flex-1 py-2.5 px-1.5 bg-transparent text-sm outline-none"
-            style={{ color: 'var(--text-primary)', caretColor: 'var(--accent)' }}
-            autoComplete="off" spellCheck={false}
-          />
-          {(searching || loading) && (
-            <span className="pr-2 shrink-0">
-              <span className="block w-3.5 h-3.5 border-2 rounded-full animate-spin" style={{ borderColor: 'var(--accent)', borderTopColor: 'transparent' }} />
-            </span>
-          )}
-          <button type="submit" className="m-1 px-3 py-1.5 rounded-xl text-xs font-medium shrink-0 transition-colors duration-150" style={{ background: 'var(--accent)', color: '#fff' }}>
-            Cerca
+          {/* Input / city chip area */}
+          <div className="relative flex-1 flex items-center min-w-0">
+            {showCityChip && (
+              <span
+                className="absolute inset-0 flex items-center pl-3 text-sm font-semibold pointer-events-none truncate"
+                style={{ color: 'var(--text-primary)' }}
+              >
+                {currentLocation!.name}
+              </span>
+            )}
+            <input
+              ref={inputRef}
+              type="text"
+              value={query}
+              onChange={handleQueryChange}
+              onKeyDown={handleKeyDown}
+              onFocus={() => {
+                setIsFocused(true);
+                if (cityResults.length > 0 && !containsDateKeywords(query)) setCityDropdown(true);
+              }}
+              onBlur={() => setIsFocused(false)}
+              placeholder={
+                showCityChip
+                  ? ''
+                  : currentLocation
+                    ? 'Cerca (es. ferragosto 2023, agosto 2024…)'
+                    : 'Città o data (es. Roma ferragosto 2023)'
+              }
+              className="w-full py-2.5 pl-3 pr-1 bg-transparent text-sm outline-none"
+              style={{
+                color: 'var(--text-primary)',
+                caretColor: 'var(--accent)',
+                opacity: showCityChip ? 0 : 1,
+                outline: 'none',
+              }}
+              autoComplete="off" spellCheck={false}
+            />
+          </div>
+
+          {/* Submit: lens icon (with spinner when loading) */}
+          <button
+            type="submit"
+            className="m-1.5 w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors duration-150"
+            style={{ background: 'var(--accent)', color: '#fff' }}
+            aria-label="Cerca"
+          >
+            {(searching || loading)
+              ? <span className="block w-3.5 h-3.5 border-2 rounded-full animate-spin" style={{ borderColor: 'rgba(255,255,255,0.4)', borderTopColor: '#fff' }} />
+              : (
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
+                </svg>
+              )
+            }
           </button>
         </div>
 
         {/* City autocomplete */}
         {cityDropdown && cityResults.length > 0 && (
-          <ul className="absolute left-0 right-0 top-full mt-2 rounded-xl overflow-hidden z-50 animate-dropdown"
-            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }} role="listbox">
+          <ul
+            className="absolute left-0 right-0 top-full mt-2 rounded-xl overflow-hidden z-50 animate-dropdown"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}
+            role="listbox"
+          >
             {cityResults.map((r, i) => (
               <li key={r.id} role="option" aria-selected={i === highlighted}
                 onMouseDown={() => handleCitySelect(r)} onMouseEnter={() => setHighlighted(i)}
@@ -299,127 +424,216 @@ export default function SmartSearchBar({ onSearch, currentLocation, loading = fa
         )}
       </form>
 
-      {/* ── Inline parse hint ── */}
+      {/* ── Inline parse hint (NLP preview, clickable → opens modal) ── */}
       {hint && (
-        <div className="mt-1.5 px-3 py-1.5 rounded-xl flex items-center gap-2 text-xs animate-dropdown flex-wrap"
+        <div
+          className="mt-1.5 px-3 py-1.5 rounded-xl flex items-center gap-2 text-xs animate-dropdown flex-wrap"
           style={{
             background: hint.type === 'error' ? 'var(--danger-bg)' : hint.type === 'city-not-found' ? 'var(--warning-bg)' : 'var(--accent-light)',
             color: hint.type === 'error' ? 'var(--danger)' : hint.type === 'city-not-found' ? 'var(--warning)' : 'var(--text-secondary)',
-          }}>
+          }}
+        >
           {hint.type === 'error' && <><span>❌</span><span>{hint.error}</span></>}
-          {hint.type === 'ok' && (
+
+          {(hint.type === 'ok' || hint.type === 'date-only-with-city' || hint.type === 'date-only-no-city' || hint.type === 'city-not-found') && (
             <>
-              <span>📅</span><span className="font-medium">{hint.dateLabel}</span>
+              <span>📅</span>
+              {/* Clickable date → opens modal prefilled */}
+              <button
+                type="button"
+                className="font-medium underline decoration-dotted"
+                style={{ color: 'inherit' }}
+                onMouseDown={() => openAdvancedModal({
+                  cityQuery: hint.resolvedCity ? undefined : hint.cityName ?? undefined,
+                  start: hint.parsedStart ? toInput(hint.parsedStart) : undefined,
+                  end: hint.parsedEnd ? toInput(hint.parsedEnd) : undefined,
+                })}
+              >
+                {hint.dateLabel}
+              </button>
+
               <span style={{ opacity: 0.5 }}>·</span>
-              <span>📍 {hint.cityName}</span>
-              {hint.resolvedCity && (
-                <button type="button" className="ml-auto font-semibold underline shrink-0" style={{ color: 'var(--accent)' }}
-                  onMouseDown={() => {
-                    const parsed = parseNaturalInput(query);
-                    if (!parsed.startDate || !hint.resolvedCity) return;
-                    onSearch({ location: toSaved(hint.resolvedCity), startDate: parsed.startDate, endDate: parsed.endDate ?? parsed.startDate, days: selectedPeriod });
-                    setQuery(''); setHint(null);
-                  }}>
-                  Cerca subito →
+              <span>📍</span>
+
+              {/* Clickable city → opens modal prefilled */}
+              {hint.cityName && (
+                <button
+                  type="button"
+                  className="underline decoration-dotted"
+                  style={{ color: 'inherit' }}
+                  onMouseDown={() => openAdvancedModal({
+                    cityQuery: hint.type === 'city-not-found' ? hint.cityName : undefined,
+                    start: hint.parsedStart ? toInput(hint.parsedStart) : undefined,
+                    end: hint.parsedEnd ? toInput(hint.parsedEnd) : undefined,
+                  })}
+                >
+                  {hint.cityName}
+                  {hint.type === 'date-only-with-city' && <span style={{ opacity: 0.6 }}> (attuale)</span>}
+                  {hint.type === 'city-not-found' && <span style={{ opacity: 0.7 }}> — non trovata</span>}
+                </button>
+              )}
+              {hint.type === 'date-only-no-city' && (
+                <button
+                  type="button"
+                  className="underline decoration-dotted"
+                  style={{ color: 'inherit', opacity: 0.7 }}
+                  onMouseDown={() => openAdvancedModal({ start: hint.parsedStart ? toInput(hint.parsedStart) : undefined, end: hint.parsedEnd ? toInput(hint.parsedEnd) : undefined })}
+                >
+                  aggiungi città
                 </button>
               )}
             </>
           )}
-          {hint.type === 'date-only-with-city' && (
-            <><span>📅</span><span className="font-medium">{hint.dateLabel}</span>
-              <span style={{ opacity: 0.5 }}>·</span><span>📍 {hint.cityName} <span style={{ opacity: 0.6 }}>(attuale)</span></span></>
-          )}
-          {hint.type === 'date-only-no-city' && (
-            <><span>📅</span><span className="font-medium">{hint.dateLabel}</span>
-              <span style={{ opacity: 0.5 }}>·</span><span>📍 Aggiungi la città</span></>
-          )}
-          {hint.type === 'city-not-found' && (
-            <><span>⚠️</span><span>"{hint.cityName}" non trovata</span>
-              <button type="button" className="underline ml-1" onMouseDown={() => setShowAdvanced(true)}>ricerca avanzata</button></>
-          )}
         </div>
       )}
 
-      {/* ── Period + Advanced toggle ── */}
-      <div className="flex items-center gap-2 mt-2 justify-center flex-wrap">
+      {/* ── Period selector ── */}
+      <div data-section="period-selector" className="flex items-center gap-2 mt-2 justify-center flex-wrap">
         <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Periodo:</span>
         <div className="flex gap-1 p-1 rounded-xl" style={{ background: 'var(--bg-secondary)' }}>
           {PERIOD_OPTIONS.map(opt => (
-            <button key={opt.days} type="button" onClick={() => handlePeriodChange(opt.days)}
+            <button
+              key={opt.days}
+              type="button"
+              onClick={() => handlePeriodChange(opt.days)}
               className="px-2.5 py-1 rounded-lg text-xs font-medium transition-all duration-150"
-              style={{ background: selectedPeriod === opt.days ? 'var(--accent)' : 'transparent', color: selectedPeriod === opt.days ? '#fff' : 'var(--text-secondary)' }}>
+              style={{
+                background: selectedPeriod === opt.days ? 'var(--accent)' : 'transparent',
+                color: selectedPeriod === opt.days ? '#fff' : 'var(--text-secondary)',
+              }}
+            >
               {opt.label}
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => setShowAdvanced(v => !v)}
+        <button
+          type="button"
+          onClick={() => openAdvancedModal()}
           className="text-xs px-2 py-1 rounded-lg transition-colors duration-150"
-          style={{ color: showAdvanced ? 'var(--accent)' : 'var(--text-muted)', background: showAdvanced ? 'var(--accent-light)' : 'transparent' }}>
-          {showAdvanced ? '✕ chiudi' : '+ avanzata'}
+          style={{ color: 'var(--text-muted)', background: 'transparent' }}
+        >
+          + avanzata
         </button>
       </div>
 
-      {/* ── Advanced search panel ── */}
-      {showAdvanced && (
-        <form onSubmit={handleAdvSubmit}
-          className="mt-3 p-4 rounded-2xl animate-dropdown"
-          style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-          <div className="flex items-center justify-between mb-3">
-            <p className="text-xs font-semibold" style={{ color: 'var(--text-secondary)' }}>Ricerca avanzata</p>
-            <button type="button" onClick={() => { setShowAdvanced(false); setAdvError(null); }}
-              className="w-6 h-6 rounded-lg flex items-center justify-center text-xs transition-colors"
-              style={{ color: 'var(--text-muted)', background: 'var(--bg-secondary)' }} aria-label="Chiudi">✕</button>
+      {/* ── Snackbar (fixed bottom) ── */}
+      {snackbar && (
+        <div
+          data-section="snackbar"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:w-auto sm:min-w-[280px] sm:max-w-sm z-[90] animate-dropdown"
+        >
+          <div
+            className="flex items-center gap-3 px-4 py-3 rounded-2xl"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}
+          >
+            <span className="flex-1 text-sm" style={{ color: 'var(--text-secondary)' }}>{snackbar.message}</span>
+            {snackbar.action && (
+              <button
+                onClick={snackbar.action.onAction}
+                className="text-xs font-bold uppercase tracking-wide shrink-0"
+                style={{ color: 'var(--accent)' }}
+              >
+                {snackbar.action.label}
+              </button>
+            )}
+            <button
+              onClick={() => setSnackbar(null)}
+              className="shrink-0 w-5 h-5 flex items-center justify-center rounded-md"
+              style={{ color: 'var(--text-muted)', background: 'var(--bg-secondary)' }}
+              aria-label="Chiudi"
+            >
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
           </div>
+        </div>
+      )}
 
-          <div className="flex flex-col gap-3">
-            {/* City */}
-            <div className="relative">
-              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Città</label>
-              <input type="text" value={advCityQuery} onChange={handleAdvCityChange}
-                onFocus={() => { if (advCityResults.length > 0) setAdvCityDropdown(true); }}
-                placeholder="Es. Roma, Milano…"
-                className="w-full px-3 py-2 rounded-xl text-sm outline-none"
-                style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
-                autoComplete="off" />
-              {advCityDropdown && advCityResults.length > 0 && (
-                <ul className="absolute left-0 right-0 top-full mt-1 rounded-xl overflow-hidden z-50 animate-dropdown"
-                  style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
-                  {advCityResults.slice(0, 5).map((r, i) => (
-                    <li key={r.id} onMouseDown={() => handleAdvCitySelect(r)}
-                      className="flex items-center justify-between px-3 py-2 cursor-pointer text-sm"
-                      style={{ color: 'var(--text-primary)', borderBottom: i < Math.min(advCityResults.length, 5) - 1 ? '1px solid var(--border)' : 'none' }}>
-                      <span className="font-medium">{r.name}</span>
-                      <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{r.admin1}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+      {/* ── Advanced search modal ── */}
+      {modalOpen && (
+        <div
+          data-section="advanced-modal"
+          className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center"
+          style={{ background: 'rgba(0,0,0,0.45)' }}
+          onClick={e => { if (e.target === e.currentTarget) { setModalOpen(false); setAdvError(null); } }}
+        >
+          <div
+            className="w-full sm:w-[400px] rounded-t-3xl sm:rounded-2xl"
+            style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}
+          >
+            <div className="flex items-center justify-between px-5 pt-5 pb-4" style={{ borderBottom: '1px solid var(--border)' }}>
+              <h2 className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>Ricerca avanzata</h2>
+              <button
+                onClick={() => { setModalOpen(false); setAdvError(null); }}
+                className="w-7 h-7 rounded-lg flex items-center justify-center transition-colors"
+                style={{ color: 'var(--text-muted)', background: 'var(--bg-secondary)' }}
+                aria-label="Chiudi"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                  <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+                </svg>
+              </button>
             </div>
 
-            {/* Date range */}
-            <div className="flex gap-2">
-              <div className="flex-1">
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Dal</label>
-                <input type="date" value={advStart} min={minDate} max={advEnd || yesterday}
-                  onChange={e => setAdvStart(e.target.value)}
-                  className="date-input w-full px-3 py-2 rounded-xl text-sm outline-none"
-                  style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} />
+            <form onSubmit={handleAdvSubmit} className="px-5 py-4 flex flex-col gap-4">
+              {/* City */}
+              <div className="relative">
+                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Città</label>
+                <input
+                  type="text"
+                  value={advCityQuery}
+                  onChange={handleAdvCityChange}
+                  onFocus={() => { if (advCityResults.length > 0) setAdvCityDropdown(true); }}
+                  placeholder="Es. Roma, Milano…"
+                  className="w-full px-3 py-2.5 rounded-xl text-sm outline-none"
+                  style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', color: 'var(--text-primary)' }}
+                  autoComplete="off"
+                />
+                {advCityDropdown && advCityResults.length > 0 && (
+                  <ul className="absolute left-0 right-0 top-full mt-1 rounded-xl overflow-hidden z-50 animate-dropdown"
+                    style={{ background: 'var(--bg-card)', border: '1px solid var(--border)', boxShadow: 'var(--shadow-lg)' }}>
+                    {advCityResults.slice(0, 5).map((r, i) => (
+                      <li key={r.id} onMouseDown={() => handleAdvCitySelect(r)}
+                        className="flex items-center justify-between px-3 py-2.5 cursor-pointer text-sm"
+                        style={{ color: 'var(--text-primary)', borderBottom: i < Math.min(advCityResults.length, 5) - 1 ? '1px solid var(--border)' : 'none' }}>
+                        <span className="font-medium">{r.name}</span>
+                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{r.admin1}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
-              <div className="flex-1">
-                <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>Al</label>
-                <input type="date" value={advEnd} min={advStart || minDate} max={yesterday}
-                  onChange={e => setAdvEnd(e.target.value)}
-                  className="date-input w-full px-3 py-2 rounded-xl text-sm outline-none"
-                  style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} />
+
+              {/* Date range */}
+              <div className="flex gap-3">
+                <div className="flex-1">
+                  <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Dal</label>
+                  <input type="date" value={advStart} min={minDate} max={advEnd || yesterday}
+                    onChange={e => setAdvStart(e.target.value)}
+                    className="date-input w-full px-3 py-2.5 rounded-xl text-sm outline-none"
+                    style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} />
+                </div>
+                <div className="flex-1">
+                  <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>Al</label>
+                  <input type="date" value={advEnd} min={advStart || minDate} max={yesterday}
+                    onChange={e => setAdvEnd(e.target.value)}
+                    className="date-input w-full px-3 py-2.5 rounded-xl text-sm outline-none"
+                    style={{ background: 'var(--bg-input)', border: '1px solid var(--border)', color: 'var(--text-primary)' }} />
+                </div>
               </div>
-            </div>
 
-            {advError && <p className="text-xs" style={{ color: 'var(--danger)' }}>{advError}</p>}
+              {advError && <p className="text-xs" style={{ color: 'var(--danger)' }}>{advError}</p>}
 
-            <button type="submit" className="w-full py-2 rounded-xl text-sm font-medium transition-colors"
-              style={{ background: 'var(--accent)', color: '#fff' }}>Cerca</button>
+              <button type="submit" className="w-full py-2.5 rounded-xl text-sm font-semibold transition-colors"
+                style={{ background: 'var(--accent)', color: '#fff' }}>
+                Cerca
+              </button>
+
+              <div className="pb-safe sm:hidden" />
+            </form>
           </div>
-        </form>
+        </div>
       )}
     </div>
   );

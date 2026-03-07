@@ -32,7 +32,7 @@ function CustomTooltip({ active, payload, label }: any) {
 
 export default function TemperatureSlide({ actual, forecast }: Props) {
   const data: ChartPoint[] = actual.time.map((t, i) => {
-    const hour = t.slice(11, 16); // "HH:MM"
+    const hour = t.slice(11, 16);
     const point: ChartPoint = {
       hour,
       effettiva: Math.round(actual.temperature2m[i] ?? 0),
@@ -43,7 +43,6 @@ export default function TemperatureSlide({ actual, forecast }: Props) {
     return point;
   });
 
-  // Show every 3 hours on x-axis
   const xTicks = data.filter((_, i) => i % 3 === 0).map(d => d.hour);
 
   const allTemps = data.flatMap(d => [d.effettiva, d.previsione].filter((v): v is number => v != null));
@@ -51,13 +50,9 @@ export default function TemperatureSlide({ actual, forecast }: Props) {
   const maxTemp = Math.ceil(Math.max(...allTemps)) + 2;
 
   return (
-    <div className="flex flex-col gap-3 py-4 px-2">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-center" style={{ color: 'var(--text-muted)' }}>
-        Temperatura nelle 24 ore
-      </h3>
-
-      <ResponsiveContainer width="100%" height={200}>
-        <LineChart data={data} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+    <div data-section="temp-slide" className="flex flex-col py-3 px-2 h-full">
+      <ResponsiveContainer width="100%" height={195}>
+        <LineChart data={data} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
           <XAxis
             dataKey="hour"
@@ -76,7 +71,11 @@ export default function TemperatureSlide({ actual, forecast }: Props) {
           <Tooltip content={<CustomTooltip />} />
           {forecast && (
             <Legend
-              wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }}
+              verticalAlign="bottom"
+              align="center"
+              iconType="line"
+              iconSize={12}
+              wrapperStyle={{ fontSize: '10px', paddingTop: '2px', textAlign: 'center' }}
               formatter={(value) => <span style={{ color: 'var(--text-secondary)' }}>{value}</span>}
             />
           )}
@@ -103,28 +102,6 @@ export default function TemperatureSlide({ actual, forecast }: Props) {
           )}
         </LineChart>
       </ResponsiveContainer>
-
-      {/* Min/Max summary */}
-      <div className="flex justify-around pt-2" style={{ borderTop: '1px solid var(--border)' }}>
-        <div className="text-center">
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Min</p>
-          <p className="text-base font-semibold" style={{ color: 'var(--ok)' }}>
-            {Math.round(Math.min(...actual.temperature2m))}°
-          </p>
-        </div>
-        <div className="text-center">
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Media</p>
-          <p className="text-base font-semibold" style={{ color: 'var(--text-primary)' }}>
-            {Math.round(actual.temperature2m.reduce((a, b) => a + b, 0) / actual.temperature2m.length)}°
-          </p>
-        </div>
-        <div className="text-center">
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>Max</p>
-          <p className="text-base font-semibold" style={{ color: 'var(--danger)' }}>
-            {Math.round(Math.max(...actual.temperature2m))}°
-          </p>
-        </div>
-      </div>
     </div>
   );
 }

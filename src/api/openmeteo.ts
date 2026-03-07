@@ -1,4 +1,4 @@
-import type { DailyWeather, WeatherData } from '../types';
+import type { DailyWeather, WeatherData, HourlyWeather, HourlyData } from '../types';
 
 const ARCHIVE_BASE = 'https://archive-api.open-meteo.com/v1/archive';
 const FORECAST_BASE = 'https://historical-forecast-api.open-meteo.com/v1/forecast';
@@ -14,7 +14,16 @@ const DAILY_VARS = [
   'sunshine_duration',
 ].join(',');
 
-function formatDate(date: Date): string {
+const HOURLY_VARS = [
+  'temperature_2m',
+  'precipitation',
+  'precipitation_probability',
+  'wind_speed_10m',
+  'wind_direction_10m',
+  'weather_code',
+].join(',');
+
+export function formatDate(date: Date): string {
   return date.toISOString().split('T')[0];
 }
 
@@ -34,12 +43,27 @@ function parseDailyResponse(data: any): DailyWeather[] {
   }));
 }
 
-async function fetchWeather(
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function parseHourlyResponse(data: any): HourlyWeather {
+  const h = data.hourly;
+  return {
+    time: h.time as string[],
+    temperature2m: h.temperature_2m as number[],
+    precipitation: h.precipitation as number[],
+    precipitationProbability: (h.precipitation_probability ?? h.time.map(() => 0)) as number[],
+    windSpeed10m: h.wind_speed_10m as number[],
+    windDirection10m: h.wind_direction_10m as number[],
+    weatherCode: (h.weather_code ?? h.time.map(() => 0)) as number[],
+  };
+}
+
+async function fetchDailyWeather(
   baseUrl: string,
   lat: number,
   lon: number,
   startDate: string,
   endDate: string,
+  timezone: string,
 ): Promise<DailyWeather[]> {
   const params = new URLSearchParams({
     latitude: lat.toString(),
@@ -47,7 +71,7 @@ async function fetchWeather(
     start_date: startDate,
     end_date: endDate,
     daily: DAILY_VARS,
-    timezone: 'Europe/Rome',
+    timezone,
   });
 
   const res = await fetch(`${baseUrl}?${params}`);
@@ -56,26 +80,76 @@ async function fetchWeather(
   return parseDailyResponse(data);
 }
 
+async function fetchHourlyFromApi(
+  baseUrl: string,
+  lat: number,
+  lon: number,
+  date: string,
+  timezone: string,
+): Promise<HourlyWeather> {
+  const params = new URLSearchParams({
+    latitude: lat.toString(),
+    longitude: lon.toString(),
+    start_date: date,
+    end_date: date,
+    hourly: HOURLY_VARS,
+    timezone,
+  });
+
+  const res = await fetch(`${baseUrl}?${params}`);
+  if (!res.ok) throw new Error(`API error: ${res.status}`);
+  const data = await res.json();
+  return parseHourlyResponse(data);
+}
+
 export async function fetchHistoricalWeather(
   lat: number,
   lon: number,
   days: number = 7,
+  timezone: string = 'Europe/Rome',
+  startDateOverride?: Date,
+  endDateOverride?: Date,
 ): Promise<WeatherData> {
-  const endDate = new Date();
-  endDate.setDate(endDate.getDate() - 1); // ieri (dati odierni potrebbero non essere disponibili)
-  const startDate = new Date(endDate);
-  startDate.setDate(startDate.getDate() - (days - 1));
+  const endDate = endDateOverride ?? (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return d;
+  })();
+
+  const startDate = startDateOverride ?? (() => {
+    const d = new Date(endDate);
+    d.setDate(d.getDate() - (days - 1));
+    return d;
+  })();
 
   const start = formatDate(startDate);
   const end = formatDate(endDate);
 
-  // Il forecast storico è disponibile dal 2021 circa
   const canShowForecast = startDate.getFullYear() >= 2021;
 
   const [actual, forecast] = await Promise.all([
-    fetchWeather(ARCHIVE_BASE, lat, lon, start, end),
+    fetchDailyWeather(ARCHIVE_BASE, lat, lon, start, end, timezone),
     canShowForecast
-      ? fetchWeather(FORECAST_BASE, lat, lon, start, end).catch(() => null)
+      ? fetchDailyWeather(FORECAST_BASE, lat, lon, start, end, timezone).catch(() => null)
+      : Promise.resolve(null),
+  ]);
+
+  return { actual, forecast };
+}
+
+export async function fetchHourlyWeather(
+  lat: number,
+  lon: number,
+  date: string,
+  timezone: string = 'Europe/Rome',
+): Promise<HourlyData> {
+  const year = parseInt(date.slice(0, 4), 10);
+  const canShowForecast = year >= 2021;
+
+  const [actual, forecast] = await Promise.all([
+    fetchHourlyFromApi(ARCHIVE_BASE, lat, lon, date, timezone),
+    canShowForecast
+      ? fetchHourlyFromApi(FORECAST_BASE, lat, lon, date, timezone).catch(() => null)
       : Promise.resolve(null),
   ]);
 

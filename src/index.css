@@ -1,0 +1,244 @@
+@import "tailwindcss";
+
+/* ─── Font variable (cambia qui per switch rapido) ──────────────────── */
+:root {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  /* Per Montserrat: --font-sans: 'Montserrat', ui-sans-serif, system-ui, sans-serif; */
+}
+
+/* ─── Tailwind v4 theme tokens ──────────────────────────────────────── */
+@theme {
+  /* Font */
+  --font-sans: var(--font-sans);
+
+  /* Breakpoints */
+  --breakpoint-sm: 600px;
+  --breakpoint-lg: 1024px;
+
+  /* Accent (sky blue) */
+  --color-accent: #0ea5e9;
+  --color-accent-hover: #0284c7;
+  --color-accent-light: #e0f2fe;
+  --color-accent-subtle: #f0f9ff;
+  --color-accent-dark: #38bdf8;
+  --color-accent-dark-hover: #0ea5e9;
+
+  /* Backgrounds */
+  --color-bg-primary: #f0f9ff;
+  --color-bg-secondary: #e0f2fe;
+  --color-bg-card: #ffffff;
+  --color-bg-input: #ffffff;
+  --color-bg-sidebar: #ffffff;
+
+  /* Text */
+  --color-text-primary: #0f172a;
+  --color-text-secondary: #475569;
+  --color-text-muted: #94a3b8;
+
+  /* Border */
+  --color-border: #e2e8f0;
+  --color-border-focus: #0ea5e9;
+
+  /* Semantic */
+  --color-success: #16a34a;
+  --color-success-bg: #dcfce7;
+  --color-warning: #d97706;
+  --color-warning-bg: #fef3c7;
+  --color-danger: #dc2626;
+  --color-danger-bg: #fee2e2;
+  --color-ok: #0284c7;
+  --color-ok-bg: #e0f2fe;
+
+  /* Weather accent colors */
+  --color-weather-sunny: #f59e0b;
+  --color-weather-cloudy: #64748b;
+  --color-weather-rainy: #3b82f6;
+  --color-weather-snowy: #93c5fd;
+  --color-weather-stormy: #7c3aed;
+  --color-weather-foggy: #9ca3af;
+
+  /* Dark mode backgrounds */
+  --color-bg-primary-dark: #0c1929;
+  --color-bg-secondary-dark: #112236;
+  --color-bg-card-dark: #1a2d42;
+  --color-bg-input-dark: #1a2d42;
+  --color-bg-sidebar-dark: #152232;
+
+  /* Dark mode text */
+  --color-text-primary-dark: #e2f0fb;
+  --color-text-secondary-dark: #94b8d0;
+  --color-text-muted-dark: #5a7a93;
+
+  /* Dark mode border */
+  --color-border-dark: #1e3a52;
+
+  /* Sidebar width */
+  --sidebar-w: 260px;
+}
+
+/* ─── Dark mode overrides via data-theme="dark" ─────────────────────── */
+[data-theme='dark'] {
+  --tw-bg-primary: var(--color-bg-primary-dark);
+  --tw-bg-card: var(--color-bg-card-dark);
+}
+
+/* ─── CSS custom properties for dynamic dark mode ───────────────────── */
+:root {
+  --bg-primary: var(--color-bg-primary);
+  --bg-secondary: var(--color-bg-secondary);
+  --bg-card: var(--color-bg-card);
+  --bg-input: var(--color-bg-input);
+  --bg-sidebar: var(--color-bg-sidebar);
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-muted: var(--color-text-muted);
+  --accent: var(--color-accent);
+  --accent-hover: var(--color-accent-hover);
+  --accent-light: var(--color-accent-light);
+  --border: var(--color-border);
+  --success: var(--color-success);
+  --success-bg: var(--color-success-bg);
+  --warning: var(--color-warning);
+  --warning-bg: var(--color-warning-bg);
+  --danger: var(--color-danger);
+  --danger-bg: var(--color-danger-bg);
+  --ok: var(--color-ok);
+  --ok-bg: var(--color-ok-bg);
+  --shadow-sm: 0 1px 3px 0 rgb(14 165 233 / 0.08), 0 1px 2px -1px rgb(14 165 233 / 0.08);
+  --shadow-md: 0 4px 6px -1px rgb(14 165 233 / 0.1), 0 2px 4px -2px rgb(14 165 233 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(14 165 233 / 0.1), 0 4px 6px -4px rgb(14 165 233 / 0.1);
+  --transition: 0.18s ease;
+  --transition-slow: 0.3s ease;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg-primary: var(--color-bg-primary-dark);
+    --bg-secondary: var(--color-bg-secondary-dark);
+    --bg-card: var(--color-bg-card-dark);
+    --bg-input: var(--color-bg-input-dark);
+    --bg-sidebar: var(--color-bg-sidebar-dark);
+    --text-primary: var(--color-text-primary-dark);
+    --text-secondary: var(--color-text-secondary-dark);
+    --text-muted: var(--color-text-muted-dark);
+    --accent: var(--color-accent-dark);
+    --accent-hover: var(--color-accent-dark-hover);
+    --accent-light: #0c2d45;
+    --border: var(--color-border-dark);
+    --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.3);
+    --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4);
+    --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5);
+  }
+}
+
+:root[data-theme='dark'] {
+  --bg-primary: var(--color-bg-primary-dark);
+  --bg-secondary: var(--color-bg-secondary-dark);
+  --bg-card: var(--color-bg-card-dark);
+  --bg-input: var(--color-bg-input-dark);
+  --bg-sidebar: var(--color-bg-sidebar-dark);
+  --text-primary: var(--color-text-primary-dark);
+  --text-secondary: var(--color-text-secondary-dark);
+  --text-muted: var(--color-text-muted-dark);
+  --accent: var(--color-accent-dark);
+  --accent-hover: var(--color-accent-dark-hover);
+  --accent-light: #0c2d45;
+  --border: var(--color-border-dark);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.3);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.4);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.5);
+}
+
+/* ─── Global resets & base ───────────────────────────────────────────── */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: var(--font-sans);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  line-height: 1.5;
+  min-height: 100dvh;
+  transition: background-color var(--transition-slow), color var(--transition-slow);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ─── Swiper custom styles ───────────────────────────────────────────── */
+.swiper-pagination-bullet {
+  background-color: var(--text-muted) !important;
+  opacity: 0.5 !important;
+  transition: opacity var(--transition), transform var(--transition) !important;
+}
+.swiper-pagination-bullet-active {
+  background-color: var(--accent) !important;
+  opacity: 1 !important;
+  transform: scale(1.2) !important;
+}
+
+/* ─── Skeleton shimmer animation ─────────────────────────────────────── */
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--bg-secondary) 25%,
+    var(--bg-card) 50%,
+    var(--bg-secondary) 75%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s infinite;
+  border-radius: 6px;
+}
+
+/* ─── Dropdown animation ─────────────────────────────────────────────── */
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.animate-dropdown {
+  animation: dropdown-in 0.15s ease forwards;
+}
+
+/* ─── Fade-in ────────────────────────────────────────────────────────── */
+@keyframes fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.2s ease forwards;
+}
+
+/* ─── Slide-in from right (sidebar) ─────────────────────────────────── */
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right var(--transition-slow) ease forwards;
+}
+
+/* ─── Scrollbar styling ──────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text-secondary); }
+
+/* ─── Focus visible ──────────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}

@@ -26,6 +26,7 @@ interface Props {
 }
 
 const SLIDE_LABELS = ['Riepilogo', 'Precipitazioni', 'Temperatura', 'Vento'];
+const SLIDE_ICONS  = ['📋', '💧', '🌡️', '💨'];
 
 function SkeletonSlide() {
   return (
@@ -78,23 +79,37 @@ export default function WeatherCard({ actual, forecast, onNeedHourly, getCachedH
         boxShadow: 'var(--shadow-md)',
       }}
     >
-      {/* ── Card header ── */}
+      {/* ── Card header: date (left) | condition (absolute center) | nav (right) ── */}
       <div
-        className="flex items-center justify-between px-4 py-3"
+        className="relative flex items-center px-4 py-3"
         style={{ borderBottom: '1px solid var(--border)' }}
       >
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm capitalize" style={{ color: 'var(--text-primary)' }}>
-            {dateLabel}
+        {/* Col 1: date — left, 2 lines on mobile */}
+        <div className="flex flex-col flex-none">
+          <span className="font-semibold text-sm capitalize leading-tight" style={{ color: 'var(--text-primary)' }}>
+            <span className="sm:hidden">{isToday ? 'Ieri' : dayName}</span>
+            <span className="hidden sm:inline">{dateLabel}</span>
           </span>
-          <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)' }}>
+          {!isToday && (
+            <span className="sm:hidden text-xs font-medium leading-tight" style={{ color: 'var(--text-secondary)' }}>
+              {dayNum} {monthName}
+            </span>
+          )}
+        </div>
+
+        {/* Col 2: condition — absolutely centered at 50% of card width, always aligned */}
+        <div className="absolute left-1/2 -translate-x-1/2 pointer-events-none">
+          <span
+            className="text-xs px-2 py-0.5 rounded-full leading-tight whitespace-nowrap"
+            style={{ background: 'var(--bg-secondary)', color: 'var(--text-muted)' }}
+          >
             {condition.label}
           </span>
         </div>
 
-        {/* Slide navigation dots + arrows (desktop) */}
-        <div className="flex items-center gap-2">
-          {/* Custom dots */}
+        {/* Col 3: navigation — arrows + dots, pushed to the right */}
+        <div className="ml-auto flex flex-col-reverse sm:flex-row items-end sm:items-center gap-1.5 sm:gap-0 flex-none">
+          {/* Dots */}
           <div className="flex gap-1">
             {SLIDE_LABELS.map((label, i) => (
               <button
@@ -111,9 +126,8 @@ export default function WeatherCard({ actual, forecast, onNeedHourly, getCachedH
               />
             ))}
           </div>
-
-          {/* Prev/Next arrows (always visible — useful on desktop) */}
-          <div className="flex gap-1 ml-1">
+          {/* Arrows */}
+          <div className="flex gap-1 sm:ml-1">
             <button
               onClick={() => swiperRef?.slidePrev()}
               disabled={activeIndex === 0}
@@ -191,14 +205,17 @@ export default function WeatherCard({ actual, forecast, onNeedHourly, getCachedH
           <button
             key={label}
             onClick={() => swiperRef?.slideTo(i)}
-            className="flex-1 py-2 text-xs font-medium transition-all duration-150"
+            className="flex-1 py-2 flex items-center justify-center transition-all duration-150"
             style={{
               color: i === activeIndex ? 'var(--accent)' : 'var(--text-muted)',
               borderBottom: i === activeIndex ? '2px solid var(--accent)' : '2px solid transparent',
               background: 'transparent',
             }}
           >
-            {label}
+            {/* Mobile: icon only — uniform visual weight regardless of label length */}
+            <span className="sm:hidden text-base leading-none">{SLIDE_ICONS[i]}</span>
+            {/* Desktop: text label */}
+            <span className="hidden sm:block text-xs font-medium">{label}</span>
           </button>
         ))}
       </div>
